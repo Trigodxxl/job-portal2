@@ -1,0 +1,41 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[redirects]]
+  from = "/api/apply"
+  to = "/.netlify/functions/apply"
+  status = 200
+
+[[redirects]]
+  from = "/api/status"
+  to = "/.netlify/functions/status"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/login"
+  to = "/.netlify/functions/admin-login"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/logout"
+  to = "/.netlify/functions/admin-logout"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/applications"
+  to = "/.netlify/functions/admin-applications"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/applications/:id"
+  to = "/.netlify/functions/admin-application-detail?id=:id"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/file/:id/:kind"
+  to = "/.netlify/functions/admin-file?id=:id&kind=:kind"
+  status = 200
