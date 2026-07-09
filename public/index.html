@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Apply | Job & Visa Portal</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="/"><span class="mark">JV</span> Job & Visa Portal</a>
+  <nav class="top-links">
+    <a href="/status.html">Check status</a>
+    <a href="/admin-login.html">Admin</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <span class="eyebrow">Application 01 / 05 · Submit</span>
+  <h1>Apply for a role</h1>
+  <p class="text-muted">Tell us about yourself and upload your documents. We'll review your application and let you know the outcome — accepted applicants move on to visa processing.</p>
+
+  <div id="formMsg"></div>
+
+  <form id="applyForm" class="card mt-24" enctype="multipart/form-data">
+    <div class="field">
+      <label for="name">Full name</label>
+      <input type="text" id="name" name="name" required>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" required>
+      </div>
+      <div class="field">
+        <label for="phone">Phone number</label>
+        <input type="tel" id="phone" name="phone">
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="age">Age</label>
+        <input type="number" id="age" name="age" min="16" max="100">
+      </div>
+      <div class="field">
+        <label for="desired_salary">Expected salary</label>
+        <input type="text" id="desired_salary" name="desired_salary" placeholder="e.g. $3,000/month">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="job_applied">What role are you applying for / what do you do?</label>
+      <textarea id="job_applied" name="job_applied" rows="3" required placeholder="Describe the role you're applying for and your relevant experience"></textarea>
+    </div>
+
+    <div class="field">
+      <label for="resume">Resume / CV</label>
+      <input type="file" id="resume" name="resume" accept=".pdf,.doc,.docx">
+    </div>
+
+    <div class="field">
+      <label for="id_card">Identity card / passport</label>
+      <input type="file" id="id_card" name="id_card" accept=".pdf,.jpg,.jpeg,.png">
+      <div class="hint">A clear photo or scan of a government-issued ID.</div>
+    </div>
+
+    <div class="field">
+      <label for="income_proof">Proof of income (payslip, cheque, tax document, or bill)</label>
+      <input type="file" id="income_proof" name="income_proof" accept=".pdf,.jpg,.jpeg,.png" multiple>
+      <div class="hint">You can select multiple files at once.</div>
+    </div>
+
+    <button type="submit" class="btn-gold mt-24">Submit application</button>
+  </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+// Safe to expose client-side: this is the anon public key, and the
+// "documents" storage bucket only allows blind uploads (no read/list) for
+// this key - see storage-policies.sql.
+const SUPABASE_URL = "https://gcqtpisjosuvctyauhir.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdjcXRwaXNqb3N1dmN0eWF1aGlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM1NDQ1MzQsImV4cCI6MjA5OTEyMDUzNH0.4qItKQHpgwL6XLHTpAVJSZ9QFxNunSoW1O0oYyps_WI";
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10MB per file
+
+function safeName(name) {
+  return name.replace(/[^a-zA-Z0-9._-]/g, "_");
+}
+
+async function uploadFile(applicationId, fieldName, file) {
+  if (!file || !file.size) return null;
+  if (file.size > MAX_FILE_BYTES) {
+    throw new Error(`${fieldName.replace(/_/g, " ")} is too large (max 10MB)`);
+  }
+  const path = `${applicationId}/${fieldName}-${safeName(file.name)}`;
+  const { error } = await supabase.storage.from("documents").upload(path, file, {
+    contentType: file.type || "application/octet-stream",
+    upsert: false,
+  });
+  if (error) throw new Error(`Failed to upload ${fieldName.replace(/_/g, " ")}: ${error.message}`);
+  return path;
+}
+
+const form = document.getElementById('applyForm');
+const msgBox = document.getElementById('formMsg');
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  msgBox.innerHTML = '';
+  const submitBtn = form.querySelector('button[type="submit"]');
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Uploading documents…';
+
+  try {
+    const applicationId = crypto.randomUUID();
+
+    const resumeFile = document.getElementById('resume').files[0];
+    const idCardFile = document.getElementById('id_card').files[0];
+    const incomeFiles = Array.from(document.getElementById('income_proof').files);
+
+    const resumePath = await uploadFile(applicationId, 'resume', resumeFile);
+    const idCardPath = await uploadFile(applicationId, 'id_card', idCardFile);
+
+    const incomeProofPaths = [];
+    for (let i = 0; i < incomeFiles.length; i++) {
+      const path = await uploadFile(applicationId, `income_proof_${i}`, incomeFiles[i]);
+      if (path) incomeProofPaths.push(path);
+    }
+
+    submitBtn.textContent = 'Submitting…';
+
+    const res = await fetch('/api/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('name').value,
+        email: document.getElementById('email').value,
+        phone: document.getElementById('phone').value,
+        age: document.getElementById('age').value,
+        job_applied: document.getElementById('job_applied').value,
+        desired_salary: document.getElementById('desired_salary').value,
+        resume_path: resumePath,
+        id_card_path: idCardPath,
+        income_proof_paths: incomeProofPaths,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+
+    form.style.display = 'none';
+    msgBox.innerHTML = `
+      <div class="msg msg-success">Application submitted. We've emailed you a confirmation.</div>
+      <div class="card" style="text-align:center;">
+        <p class="text-muted" style="margin-bottom:14px;">Save this reference code — you'll need it with your email to check your status:</p>
+        <div class="ref-code">${data.referenceCode}</div>
+        <p class="mt-24"><a class="btn btn-outline" href="/status.html">Check my status</a></p>
+      </div>`;
+  } catch (err) {
+    msgBox.innerHTML = `<div class="msg msg-error">${err.message}</div>`;
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Submit application';
+  }
+});
+</script>
+
+</body>
+</html>
